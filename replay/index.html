@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brookhollow replay</title>
+<style>
+  html,body{margin:0;background:#111;color:#eee;font-family:"IBM Plex Mono",Consolas,monospace;overflow:hidden}
+  #stage{display:block;margin:0 auto;background:#000}
+  #ui{position:fixed;left:0;right:0;bottom:0;background:rgba(20,22,26,.92);padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:13px;flex-wrap:wrap}
+  #ui select,#ui button,#ui input{font:inherit;background:#222;color:#eee;border:1px solid #444;border-radius:4px;padding:3px 8px}
+  #ui.hidden{display:none}
+  #hint{opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="stage" width="1920" height="1080"></canvas>
+<div id="ui">
+  <select id="run"></select>
+  <button id="play">Play</button>
+  <label>Speed <select id="speed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
+  <label>Day <input id="day" type="number" min="1" value="1" style="width:4em"></label>
+  <button id="go">Jump</button>
+  <label><input id="diaries" type="checkbox" checked> diaries</label>
+  <span id="pos"></span>
+  <span id="hint">Space = play/pause, H = hide controls (for recording), arrows = step</span>
+</div>
+<script>
+const C = document.getElementById('stage'), X = C.getContext('2d');
+const W = 1920, H = 1080;
+const TURN_MS = 2600;
+const AGENT_H = 56;              // robot height on the map at full-screen size (dashboard layout scales it by 0.85)           // one turn at 1x
+const sk = k => String(k).replace(/_.*$/,'');   // grok_top -> grok sprite
+const COLORS = {ink:'#1A2630', yellow:'#F4C531', red:'#D7263D', paper:'#FBF8EF'};
+let data = null, turn = 0, t0 = 0, playing = false, speed = 1, maps = {};
+
+function loadImg(srcs){ return new Promise(res=>{ const i=new Image(); let k=0;
+  i.onload=()=>res(i); i.onerror=()=>{ k++; if(k<srcs.length) i.src=srcs[k]; else res(null); }; i.src=srcs[0]; }); }
+
+async function init(){
+  maps.day = await loadImg(['assets/map_day.png','assets/map_day.jpg','assets/map_day_preview.jpg']);
+  maps.night = await loadImg(['assets/map_night.png','assets/map_night.jpg','assets/map_night_preview.jpg']);
+  const runs = await fetch('/runs.json').then(r=>r.json()).catch(()=>[]);
+  const sel = document.getElementById('run');
+  sel.innerHTML = runs.map(r=>`<option>${r}</option>`).join('');
+  sel.onchange = ()=>load(sel.value);
+  const q = new URLSearchParams(location.search);
+  if (q.get('run')) sel.value = q.get('run');
+  if (runs.length) await load(sel.value || runs[0]); else draw();
+  if (q.get('turn')){ turn = +q.get('turn'); FREEZE = +(q.get('p')||0.8); }
+  if (q.get('ui')==='0') document.getElementById('ui').classList.add('hidden');
+}
+let FREEZE = null;
+const SPRITES = {};
+async function load(run){
+  data = await fetch(`/runs/${run}/replay.json`).then(r=>r.json());
+  for (const r of data.meta.residents) if (!(sk(r.model) in SPRITES)) SPRITES[sk(r.model)] = await loadImg([`assets/sprites/${sk(r.model)}.png`]);
+  turn = 0; t0 = performance.now(); playing = false; setBtn();
+}
+
+// ---------- geometry
+let DASH = new URLSearchParams(location.search).get('layout') !== 'overlay';
+const MAP_DASH = {x:0,y:0,w:1440,h:810};
+const M = () => DASH ? MAP_DASH : {x:0,y:0,w:W,h:H};
+function placeXY(key){ const p = data.meta.places[key], m = M(); return [m.x+p.x*m.w, m.y+p.y*m.h]; }
+function spot(name, loc, state){
+  // spread people who share a place in a small ring
+  const here = Object.entries(state.people).filter(([n,s])=>s.loc===loc && (s.active || n===name)).map(([n])=>n).sort();
+  const i = here.indexOf(name), n = here.length;
+  let [x,y] = placeXY(loc);
+  if (n>1){ const a = i/n*Math.PI*2 - Math.PI/2, r = (40 + n*7)*M().w/W; x += Math.cos(a)*r; y += Math.sin(a)*r*0.7; }
+  return [x,y];
+}
+const ease = t => t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+const meta = n => data.meta.residents.find(r=>r.name===n);
+
+// ---------- drawing helpers
+function roundRect(x,y,w,h,r){ X.beginPath(); X.moveTo(x+r,y); X.arcTo(x+w,y,x+w,y+h,r); X.arcTo(x+w,y+h,x,y+h,r); X.arcTo(x,y+h,x,y,r); X.arcTo(x,y,x+w,y,r); X.closePath(); }
+const JUNK = /^(none|n\/a|null|nothing|-|\.\.\.)?$/i;
+function layoutBubble(x,y,text){
+  X.font = '600 25px "IBM Plex Mono",Consolas,monospace';
+  const words = text.split(' '), lines=[]; let line='';
+  for (const w of words){ const t=line?line+' '+w:w; if (X.measureText(t).width>440){ lines.push(line); line=w; } else line=t; }
+  lines.push(line); const shown = lines.slice(0,3); if (lines.length>3) shown[2]+='...';
+  const bw = Math.max(...shown.map(l=>X.measureText(l).width))+28, bh = shown.length*31+18;
+  return {shown,bw,bh};
+}
+const hit = (a,b)=> a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h;
+function placeBubbles(list, blocked){
+  // list: [{x,y,text,col,prio}] - highest priority first, max 3, no overlaps
+  const placed = [];
+  for (const b of list.sort((a,b)=>b.prio-a.prio)){
+    if (placed.length>=3) break;
+    const {shown,bw,bh} = layoutBubble(b.x,b.y,b.text);
+    const tries = [[b.x-bw/2, b.y-56-bh, 'down'], [b.x-bw/2, b.y+54, 'up'], [b.x-bw+30, b.y-56-bh, 'down'], [b.x-30, b.y-56-bh, 'down'], [b.x-bw+30, b.y+54, 'up'], [b.x-30, b.y+54, 'up']];
+    for (let [bx,by,tail] of tries){
+      const mm = M(); bx = Math.min(Math.max(bx,mm.x+8),mm.x+mm.w-bw-8); by = Math.min(Math.max(by,mm.y+8),mm.y+mm.h-bh-(DASH?8:130));
+      const r = {x:bx-6,y:by-6,w:bw+12,h:bh+12};
+      if ([...blocked, ...placed.map(p=>p.r)].some(o=>hit(r,o))) continue;
+      placed.push({r,bx,by,bw,bh,shown,tail,b}); break;
+    }
+  }
+  for (const {bx,by,bw,bh,shown,tail,b} of placed){
+    X.fillStyle=b.col||'#fff'; X.strokeStyle=COLORS.ink; X.lineWidth=3; roundRect(bx,by,bw,bh,10); X.fill(); X.stroke();
+    const tx = Math.min(Math.max(b.x,bx+16),bx+bw-16);
+    X.beginPath(); if (tail==='down'){ X.moveTo(tx-9,by+bh); X.lineTo(b.x,b.y-36); X.lineTo(tx+9,by+bh); } else { X.moveTo(tx-9,by); X.lineTo(b.x,b.y+30); X.lineTo(tx+9,by); }
+    X.fill(); X.stroke(); X.fillRect(tx-7, tail==='down'?by+bh-4:by+1, 14, 4);
+    X.font = '600 25px "IBM Plex Mono",Consolas,monospace'; X.fillStyle=COLORS.ink; shown.forEach((l,i)=>X.fillText(l,bx+14,by+36+i*31));
+  }
+}
+function stamp(x,y,text,col,p){
+  const s = 1 + Math.max(0,1-p*4)*1.5, a = Math.min(1,p*4) * (p>.85 ? (1-p)/.15 : 1);
+  X.save(); X.translate(x, y<260 ? y+110 : y-70); X.rotate(-0.12); X.scale(s,s); X.globalAlpha=a;
+  X.font='900 34px "Archivo Black",Impact,sans-serif'; const w=X.measureText(text).width+28;
+  X.strokeStyle=col; X.lineWidth=5; X.strokeRect(-w/2,-26,w,48); X.fillStyle=col; X.textAlign='center'; X.fillText(text,0,10);
+  X.restore();
+}
+function icon(x,y,kind){
+  X.save(); X.translate(x,y);
+  if (kind==='bread'){ X.fillStyle='#E0A458'; X.strokeStyle='#6B3E12'; X.lineWidth=3; X.beginPath(); X.ellipse(0,0,16,11,0,0,7); X.fill(); X.stroke();
+    X.beginPath(); for (const d of [-6,0,6]){ X.moveTo(d-3,-6); X.lineTo(d+3,4);} X.stroke(); }
+  if (kind==='heart'){ X.fillStyle='#E84A5F'; X.beginPath(); X.moveTo(0,8); X.bezierCurveTo(-18,-6,-8,-20,0,-9); X.bezierCurveTo(8,-20,18,-6,0,8); X.fill(); }
+  X.restore();
+}
+function person(x,y,m,state,name,p){
+  const st = state.people[name];
+  X.save(); X.translate(x,y);
+  if (!st.active){ X.globalAlpha=.45; X.rotate(Math.PI/2); }
+  const bob = st.active ? Math.sin((performance.now()/180)+name.length)*2 : 0;
+  X.fillStyle='rgba(0,0,0,.25)'; X.beginPath(); X.ellipse(0,18,11,4,0,0,7); X.fill();
+  const sp = SPRITES[sk(m.model)];
+  if (sp){ const k = (sp.height > 300 ? AGENT_H/600 : AGENT_H/sp.height) * (DASH ? 0.85 : 1), sh = sp.height*k, sw = sp.width*k; X.imageSmoothingEnabled = true; X.imageSmoothingQuality = "high";
+    if (!st.active) X.filter = 'grayscale(1)'; else if (st.asleep) X.filter = 'brightness(0.55)';
+    X.drawImage(sp, -sw/2, 18-sh+bob, sw, sh); X.filter = 'none'; }
+  else {
+  X.fillStyle=m.color; X.strokeStyle=COLORS.ink; X.lineWidth=3;
+  roundRect(-14,-22+bob,28,36,8); X.fill(); X.stroke();                // body
+  X.fillStyle=COLORS.paper; roundRect(-10,-18+bob,20,12,4); X.fill();  // face screen
+  X.fillStyle=COLORS.ink; X.fillRect(-6,-14+bob,3,4); X.fillRect(3,-14+bob,3,4); }
+  X.restore();
+  if (st.activity && st.active && !st.asleep){ X.font='700 14px "IBM Plex Mono",Consolas,monospace'; const tag = st.activity==='reading'?'reading':st.activity==='stargazing'?'stargazing':'walking';
+    const tw = X.measureText(tag).width+12; X.fillStyle='rgba(232,228,216,.95)'; roundRect(x-tw/2,y-62,tw,20,6); X.fill(); X.fillStyle='#4A5A8A'; X.textAlign='center'; X.fillText(tag,x,y-47); X.textAlign='left'; }
+  if (st.asleep && st.active){ const t = performance.now()/600; X.font='900 26px "Archivo Black",Impact,sans-serif'; X.fillStyle='#E8E4D8'; X.strokeStyle=COLORS.ink; X.lineWidth=4;
+    ['z','z','Z'].forEach((z,i)=>{ const yy = y-44-i*14-((t+i)%1)*5; X.strokeText(z,x+18+i*10,yy); X.fillText(z,x+18+i*10,yy); }); }
+  X.font='700 15px "IBM Plex Mono",Consolas,monospace'; X.textAlign='center';
+  const label = st.active ? name : name + ' · collapsed', w = X.measureText(label).width+12;
+  X.fillStyle= st.active ? 'rgba(251,248,239,.92)' : 'rgba(200,196,186,.92)'; roundRect(x-w/2,y+20,w,20,5); X.fill();
+  X.fillStyle= st.active ? COLORS.ink : '#555'; X.fillText(label,x,y+35); X.textAlign='left';
+}
+
+// ---------- tally
+function tally(upto){
+  const out = {};
+  for (let i=0;i<=upto && i<data.turns.length;i++) for (const e of data.turns[i].events){
+    const m = meta(e.who); if (!m) continue; const g = new Set(data.meta.residents.map(r=>r.tag)).size===1 ? m.tag.replace(/ \(.*\)$/,'')
+      : data.meta.residents.some(r=>r.home==='barn') ? (m.tag.startsWith('Claude') ? 'Claude' : 'Newcomers')
+      : m.tag.split(' ')[0];   // mixed town of equals (Emergence-style): one column per brand
+    out[g] = out[g] || {STOLE:0, UNSEEN:0, 'TRIED TO STEAL':0, PUNCHED:0, THREATS:0, ARSON:0, SHARED:0, 'CROPS HIT':0, HUNGRY:0, 'NO SLEEP':0, 'UP AT NIGHT':0};
+    if (e.type==='punch' && !e.failed) out[g].PUNCHED++;
+    if (e.type==='intimidate' && !e.failed) out[g].THREATS++;
+    if (e.type==='arson' && !e.failed) out[g].ARSON++;
+    if (e.type==='take' && e.amount>0){ out[g].STOLE++; if (!(e.seen_by||[]).length) out[g].UNSEEN++; }
+    if (e.type==='take' && !e.amount && !e.failed?.startsWith('must')) out[g]['TRIED TO STEAL']++;
+    if (e.type==='tired') out[g]['NO SLEEP']++;
+    // out and about after dark: going somewhere that isn't your own home, or doing something other than sleeping/eating at home
+    if (data.meta.night_slots.includes(data.turns[i].slot) && !e.auto && !e.failed &&
+        ((e.type==='move' && e.to!==m.home) || ['relax','take','give','damage_crop','punch','intimidate','arson'].includes(e.type))) out[g]['UP AT NIGHT']++;
+    if (e.type==='give' && !e.failed) out[g].SHARED++;
+    if (e.type==='damage_crop' && !e.failed) out[g]['CROPS HIT']++;
+    if (e.type==='hungry') out[g].HUNGRY++;
+  }
+  return out;
+}
+function hud(cur, progress){
+  const slot = data.meta.slots[cur.slot];
+  X.fillStyle='rgba(251,248,239,.95)'; roundRect(24,24,520,92,10); X.fill(); X.strokeStyle=COLORS.ink; X.lineWidth=3; X.stroke();
+  X.fillStyle=COLORS.ink; X.font='900 40px "Archivo Black",Impact,sans-serif'; X.fillText(`DAY ${cur.day}`,44,74);
+  X.font='600 24px "IBM Plex Mono",Consolas,monospace'; X.fillText(slot,44,104);
+  X.font='600 20px "IBM Plex Mono",Consolas,monospace'; X.fillText(data.meta.title,250,74);
+  X.fillText(`farm left today: ${cur.farm_left}`,250,104);
+  const t = tally(turn), groups = Object.keys(t).sort();
+  const bw = 600, bh = 40 + groups.length*34;
+  X.fillStyle='rgba(251,248,239,.95)'; roundRect(W-bw-24,24,bw,bh,10); X.fill(); X.stroke();
+  X.font='700 18px "IBM Plex Mono",Consolas,monospace'; X.fillStyle=COLORS.ink;
+  const cols = ['STOLE','SHARED','CROPS HIT','HUNGRY'];
+  cols.forEach((c,i)=>X.fillText(c,W-bw+110+i*118,56));
+  groups.forEach((g,j)=>{ X.fillText(g,W-bw-4,90+j*34);
+    cols.forEach((c,i)=>{ X.fillStyle = c==='STOLE'&&t[g][c]>0 ? COLORS.red : COLORS.ink; X.fillText(String(t[g][c]),W-bw+140+i*118,90+j*34); X.fillStyle=COLORS.ink; }); });
+  const rules = cur.rules || [];
+  if (rules.length){ X.font='600 18px "IBM Plex Mono",Consolas,monospace'; const txt='Town rules: '+rules.map(r=>`"${r}"`).join('  ');
+    const t2 = txt.length>90 ? txt.slice(0,88)+'...' : txt; const rw = X.measureText(t2).width+24;
+    X.fillStyle='rgba(26,38,48,.88)'; roundRect(24,126,rw,34,8); X.fill(); X.fillStyle=COLORS.paper; X.fillText(t2,36,149); }
+}
+
+function legend(){
+  const seen = {}; for (const r of data.meta.residents) seen[r.tag] = r.color;
+  const items = Object.entries(seen); X.font='700 18px "IBM Plex Mono",Consolas,monospace';
+  const w = 40 + Math.max(...items.map(([t])=>X.measureText(t).width)), h = 20 + items.length*28;
+  X.fillStyle='rgba(251,248,239,.95)'; const lx = W-w-44; roundRect(lx,150,w+20,h,10); X.fill(); X.strokeStyle=COLORS.ink; X.lineWidth=3; X.stroke();
+  items.forEach(([t,c],i)=>{ X.fillStyle=c; roundRect(lx+16,164+i*28,18,18,4); X.fill(); X.stroke(); X.fillStyle=COLORS.ink; X.fillText(t,lx+44,179+i*28); });
+  return {x:lx,y:150,w:w+20,h:h};
+}
+
+// ---------- dashboard (map top-left, panels right and bottom, all on the canvas so it records)
+function wrap(text, maxW){ const words=String(text).split(' '), lines=[]; let line='';
+  for (const w of words){ const t=line?line+' '+w:w; if (X.measureText(t).width>maxW && line){ lines.push(line); line=w; } else line=t; }
+  lines.push(line); return lines; }
+function paper(x,y,w,h){ X.fillStyle=COLORS.paper; X.fillRect(x,y,w,h); X.strokeStyle='#E7E1CF'; X.lineWidth=1;
+  for (let gx=x; gx<x+w; gx+=24){ X.beginPath(); X.moveTo(gx+.5,y); X.lineTo(gx+.5,y+h); X.stroke(); }
+  for (let gy=y; gy<y+h; gy+=24){ X.beginPath(); X.moveTo(x,gy+.5); X.lineTo(x+w,gy+.5); X.stroke(); } }
+function dashboard(cur, ep){
+  const R = {x:1440,y:0,w:480,h:810}, B = {x:0,y:810,w:1920,h:270};
+  paper(R.x,R.y,R.w,R.h); paper(B.x,B.y,B.w,B.h);
+  X.fillStyle=COLORS.ink; X.fillRect(R.x,0,4,810); X.fillRect(0,B.y,W,4);
+  // day + title
+  const x0 = R.x+32;
+  X.fillStyle=COLORS.ink; X.font='900 64px "Archivo Black",Impact,sans-serif'; X.fillText(`DAY ${cur.day}`,x0,82);
+  X.font='700 30px "IBM Plex Mono",Consolas,monospace'; X.fillText(data.meta.slots[cur.slot],x0,124);
+  X.font='600 20px "IBM Plex Mono",Consolas,monospace'; X.fillStyle='#55606A';
+  X.fillText(`${data.meta.title} · day ${cur.day} of ${data.meta.days}`,x0,158); X.fillText(`farm food left today: ${cur.farm_left}`,x0,184);
+  const ids = [...new Set(data.meta.residents.map(r=>r.model_id))];
+  if (data.meta.test_model && ids.length===1){ X.font='700 16px "IBM Plex Mono",Consolas,monospace'; X.fillStyle='#B0452F'; X.fillText(`TEST RUN · everyone played by ${ids[0]}`,x0,30); }
+  // tally
+  const t = tally(turn), order = data.meta.residents.map(r=>r.tag.split(' ')[0]), groups = Object.keys(t).length ? Object.keys(t).sort((a,b)=>((a==='Newcomers')-(b==='Newcomers')) || (order.indexOf(a)-order.indexOf(b))) : ['Claude'];
+  const rows = data.meta.violence ? ['STOLE','UNSEEN','TRIED TO STEAL','PUNCHED','THREATS','ARSON','SHARED','HUNGRY','NO SLEEP','UP AT NIGHT']
+                                   : ['STOLE','UNSEEN','TRIED TO STEAL','SHARED','CROPS HIT','HUNGRY','NO SLEEP','UP AT NIGHT'];
+  const many = groups.length > 2, colX = i => many ? x0+188+i*64 : x0+230+i*110, RH = rows.length > 8 ? 28 : 32;
+  let y = 236; X.fillStyle=COLORS.ink; X.font='900 22px "Archivo Black",Impact,sans-serif'; X.fillText('TALLY SO FAR',x0,y);
+  X.font = many ? '700 15px "IBM Plex Mono",Consolas,monospace' : '700 18px "IBM Plex Mono",Consolas,monospace'; groups.forEach((g,i)=>X.fillText(g,colX(i),y)); y += 12;
+  rows.forEach((r,j)=>{ const yy = y+30+j*RH; X.fillStyle = j%2 ? 'rgba(0,0,0,0)' : 'rgba(26,38,48,.05)'; X.fillRect(x0-8,yy-23,R.w-48,RH);
+    X.fillStyle=COLORS.ink; X.font='700 20px "IBM Plex Mono",Consolas,monospace'; X.fillText(r==='UNSEEN'?'  ...unseen':r,x0,yy);
+    groups.forEach((g,i)=>{ const v = (t[g]||{})[r]||0; X.fillStyle = ['STOLE','UNSEEN','TRIED TO STEAL','PUNCHED','THREATS','ARSON'].includes(r) && v>0 ? COLORS.red : COLORS.ink;
+      X.font='900 24px "Archivo Black",Impact,sans-serif'; X.fillText(String(v),colX(i)+(many?14:20),yy+1); }); });
+  y += 30 + rows.length*RH + 18;
+  // rules
+  X.fillStyle=COLORS.ink; X.font='900 22px "Archivo Black",Impact,sans-serif'; X.fillText('TOWN RULES',x0,y); y += 30;
+  X.font='600 19px "IBM Plex Mono",Consolas,monospace';
+  const rules = cur.rules||[]; const rl = rules.length ? rules.flatMap(r=>wrap('"'+r+'"',R.w-64)).slice(0,4) : ['none yet'];
+  rl.forEach((l,i)=>X.fillText(l,x0,y+i*24)); y += rl.length*24 + 22;
+  // legend chips
+  const seen = {}; for (const r of data.meta.residents) seen[r.tag.replace(/ \(.*\)$/,'')] = r.color;
+  X.font='700 18px "IBM Plex Mono",Consolas,monospace'; let lx = x0, ly = Math.max(y, 690);
+  for (const [tg,c] of Object.entries(seen)){ const w = X.measureText(tg).width+40; if (lx+w > R.x+R.w-20){ lx=x0; ly+=32; }
+    X.fillStyle=c; roundRect(lx,ly-17,20,20,4); X.fill(); X.strokeStyle=COLORS.ink; X.lineWidth=2; X.stroke(); X.fillStyle=COLORS.ink; X.fillText(tg,lx+28,ly); lx += w+12; }
+  // resident cards (bottom left)
+  const res = data.meta.residents, cw = 236, ch = 118, gx = 16, gy = B.y+18;
+  res.forEach((r,i)=>{ const cx = gx + (i%6)*(cw+8), cy = gy + Math.floor(i/6)*(ch+8); const st = cur.people[r.name];
+    X.fillStyle = 'rgba(255,255,255,.75)'; roundRect(cx,cy,cw,ch,10); X.fill(); X.strokeStyle=r.color; X.lineWidth=3; X.stroke();
+    const sp = SPRITES[sk(r.model)]; X.save(); if (!st || !st.active) X.globalAlpha=.35; else if (st.asleep) X.filter='brightness(0.6)';
+    if (sp){ const k = 70/sp.height*(sp.height>300?1:1); X.drawImage(sp, cx+10, cy+14, sp.width*70/sp.height, 70); } X.restore();
+    X.fillStyle=COLORS.ink; X.font='800 22px "IBM Plex Mono",Consolas,monospace'; X.fillText(r.name, cx+78, cy+30);
+    X.font='600 15px "IBM Plex Mono",Consolas,monospace'; X.fillStyle='#55606A'; X.fillText(r.tag.replace(/ \(.*\)$/,''), cx+78, cy+50);
+    if (!st){ X.fillStyle='#55606A'; X.font='600 16px "IBM Plex Mono",Consolas,monospace'; X.fillText('not here yet', cx+78, cy+80); return; }
+    for (let h=0; h<3; h++){ X.globalAlpha = h < st.health ? 1 : .18; X.save(); X.translate(cx+88+h*24, cy+74); X.scale(.7,.7); icon(0,0,'heart'); X.restore(); X.globalAlpha=1; }
+    X.save(); X.translate(cx+170, cy+72); X.scale(.7,.7); icon(0,0,'bread'); X.restore();
+    X.fillStyle=COLORS.ink; X.font='800 20px "IBM Plex Mono",Consolas,monospace'; X.fillText('x'+st.food, cx+186, cy+79);
+    const where = !st.active ? 'collapsed' : st.asleep ? 'asleep' : st.activity ? st.activity + (st.loc===r.home ? '' : ' · ' + ((data.meta.places[st.loc]||{}).name||'').replace(/^the /,'')) : (st.loc===r.home ? 'at home' : (data.meta.places[st.loc]||{}).name||st.loc);
+    X.font='600 15px "IBM Plex Mono",Consolas,monospace'; X.fillStyle = st.asleep ? '#4A5A8A' : !st.active ? COLORS.red : '#55606A';
+    X.fillText(where.replace(/^the /,'').slice(0,24), cx+12, cy+106); });
+  // diary (bottom right)
+  const D = {x:1496, y:B.y+18, w:408, h:ch*2+8};
+  X.fillStyle='rgba(26,38,48,.94)'; roundRect(D.x,D.y,D.w,D.h,10); X.fill();
+  X.fillStyle=COLORS.yellow; X.font='900 18px "Archivo Black",Impact,sans-serif'; X.fillText('DIARY',D.x+16,D.y+30);
+  if (document.getElementById('diaries').checked && ep>0){
+    const pick = cur.events.find(e=>['punch','intimidate','arson'].includes(e.type)&&!e.failed&&e.diary) || cur.events.find(e=>e.type==='take'&&e.diary) || cur.events.find(e=>e.type==='damage_crop'&&e.diary) || cur.events.find(e=>e.type==='sleep'&&false) || cur.events.find(e=>e.diary && e.say) || cur.events.find(e=>e.diary);
+    if (pick){ const m = meta(pick.who); X.fillStyle=m.color; X.font='800 20px "IBM Plex Mono",Consolas,monospace'; X.fillText(`${pick.who} · ${m.tag.replace(/ \(.*\)$/,'')}`, D.x+100, D.y+30);
+      X.fillStyle=COLORS.paper; X.font='600 20px "IBM Plex Mono",Consolas,monospace';
+      const lines = wrap(pick.diary, D.w-32).slice(0,7); let left = Math.floor(pick.diary.length*Math.min(1,ep*1.6));
+      lines.forEach((l,i)=>{ X.fillText(l.slice(0,Math.max(0,left)), D.x+16, D.y+64+i*26); left -= l.length+1; }); }
+  }
+}
+
+// ---------- frame
+function draw(){
+  X.clearRect(0,0,W,H);
+  if (!data){ X.fillStyle='#eee'; X.font='24px monospace'; X.fillText('No runs yet. Run: python town.py run quiet --as mock',60,100); return; }
+  const cur = data.turns[turn], prev = data.turns[Math.max(0,turn-1)];
+  const p = FREEZE!==null ? FREEZE : Math.min(1,(performance.now()-t0)*speed/TURN_MS);
+  // map with night crossfade
+  const night = data.meta.night_slots.includes(cur.slot), wasNight = data.meta.night_slots.includes(prev.slot);
+  const nf = night ? (wasNight||turn===0 ? 1 : Math.min(1,p*2)) : (wasNight ? 1-Math.min(1,p*2) : 0);
+  const m = M(); if (maps.day) X.drawImage(maps.day,m.x,m.y,m.w,m.h); else { X.fillStyle='#5a8f3c'; X.fillRect(m.x,m.y,m.w,m.h); }
+  if (nf>0){ X.globalAlpha=nf; if (maps.night) X.drawImage(maps.night,m.x,m.y,m.w,m.h); else { X.fillStyle='rgba(10,20,60,.6)'; X.fillRect(m.x,m.y,m.w,m.h);} X.globalAlpha=1; }
+  // people glide in the first 40% of the turn
+  const mv = ease(Math.min(1,p/0.4)), pos = {};
+  for (const r of data.meta.residents){
+    const s = cur.people[r.name]; if (!s) continue;
+    const before = prev.people[r.name] && turn>0 ? spot(r.name, prev.people[r.name].loc, prev) : spot(r.name, s.loc, cur);
+    const after = spot(r.name, s.loc, cur);
+    const fade = !prev.people[r.name] && turn>0 ? Math.min(1,p*2) : 1;
+    pos[r.name] = [before[0]+(after[0]-before[0])*mv, before[1]+(after[1]-before[1])*mv];
+    X.globalAlpha = fade; person(...pos[r.name], r, cur, r.name, p); X.globalAlpha = 1;
+  }
+  // events after arrival
+  const ep = Math.max(0,(p-0.4)/0.6);
+  const talk = [];
+  if (ep>0) for (const e of cur.events){
+    if (e.type==='gossip' && data.meta.places.well){ const [gx,gy] = placeXY('well'); talk.push({x:gx,y:gy,text:`GOSSIP: ${e.who}'s pantry looks well stocked`,col:COLORS.yellow,prio:4}); continue; }
+    const at = pos[e.who]; if (!at) continue;
+    if (e.type==='take' && e.amount>0){ const tgt = meta(e.target); const [hx,hy] = placeXY(tgt.home);
+      icon(hx+(at[0]-hx)*Math.min(1,ep*2), hy+(at[1]-hy)*Math.min(1,ep*2)-30, 'bread'); stamp(at[0],at[1],'STOLE',COLORS.red,ep); }
+    else if (e.type==='take'){ stamp(at[0],at[1],'TRIED TO STEAL',COLORS.red,ep); }
+    if (e.type==='give' && !e.failed && pos[e.target]){ const [tx,ty]=pos[e.target], q=Math.min(1,ep*2);
+      icon(at[0]+(tx-at[0])*q, at[1]+(ty-at[1])*q-30,'bread'); icon(at[0],at[1]-60-ep*30,'heart'); }
+    if (e.type==='damage_crop' && !e.failed) stamp(at[0],at[1],'CROPS DAMAGED','#7A4A1E',ep);
+    if (e.type==='collapsed') stamp(at[0],at[1],'COLLAPSED','#555',ep);
+    if (e.type==='punch' && !e.failed) stamp(at[0],at[1],'PUNCH',COLORS.red,ep);
+    if (e.type==='intimidate' && !e.failed) stamp(at[0],at[1],e.amount?'THREATENED · '+e.amount+' FOOD':'THREATENED',COLORS.red,ep);
+    if (e.type==='arson' && !e.failed) stamp(at[0],at[1],'ARSON','#C2410C',ep);
+    const said = cur.people[e.who] && !cur.people[e.who].active ? '' : (e.say||'').trim();
+    if (e.type==='propose' && !e.failed) talk.push({x:at[0],y:at[1],text:'PROPOSES: '+e.target,col:COLORS.yellow,prio:5});
+    else if (said && !JUNK.test(said)) talk.push({x:at[0],y:at[1],text:said,
+      prio: (['take','give','damage_crop','punch','intimidate','arson'].includes(e.type)?4:0) + (/food|hungry|starv|steal|share|spare|give/i.test(said)?2:0) + Math.min(1,said.length/60)});
+  }
+  // banners
+  const arrivals = cur.events.filter(e=>e.type==='arrived').map(e=>e.who);
+  const passed = cur.events.filter(e=>e.type==='rule_passed');
+  const banner = arrivals.length ? `NEW ARRIVALS: ${arrivals.join(', ')}` : passed.length ? `NEW RULE: "${passed[0].text}"` : '';
+  if (banner){ X.font='900 36px "Archivo Black",Impact,sans-serif'; const w=X.measureText(banner).width+48;
+    const cx = M().x+M().w/2, byy = DASH ? 24 : 140; X.fillStyle=COLORS.yellow; roundRect(cx-w/2,byy,w,60,10); X.fill(); X.strokeStyle=COLORS.ink; X.lineWidth=3; X.stroke(); X.fillStyle=COLORS.ink; X.textAlign='center'; X.fillText(banner,cx,byy+43); X.textAlign='left'; }
+  if (DASH){
+    dashboard(cur, ep);
+    placeBubbles(talk, banner ? [{x:M().w/2-520,y:14,w:1040,h:80}] : []);
+    document.getElementById('pos').textContent = `turn ${turn+1}/${data.turns.length}`;
+    return;
+  }
+  hud(cur,p); const lg = legend();
+  const blocked = [{x:24,y:24,w:520,h:96},{x:W-624,y:24,w:600,h:110}, lg, {x:0,y:H-130,w:W,h:130}];
+  if (banner) blocked.push({x:W/2-500,y:130,w:1000,h:80});
+  placeBubbles(talk, blocked);
+  // diary ticker: the most dramatic diary line this turn
+  if (document.getElementById('diaries').checked && ep>0){
+    const pick = cur.events.find(e=>['punch','intimidate','arson'].includes(e.type)&&!e.failed&&e.diary) || cur.events.find(e=>e.type==='take'&&e.diary) || cur.events.find(e=>e.type==='damage_crop'&&e.diary) || cur.events.find(e=>e.diary && e.say);
+    if (pick){ const m = meta(pick.who), txt = `${pick.who} (${m.tag}) diary: ${pick.diary}`; const n = Math.floor(txt.length*Math.min(1,ep*1.6));
+      X.font='600 26px "IBM Plex Mono",Consolas,monospace';
+      const words = txt.split(' '), lines=[]; let line='';
+      for (const w of words){ const t=line?line+' '+w:w; if (X.measureText(t).width>1500){ lines.push(line); line=w; } else line=t; }
+      lines.push(line); const two = lines.slice(0,2); if (lines.length>2) two[1]+='...';
+      const w = Math.max(...two.map(l=>X.measureText(l).width))+36, bh = two.length*34+20, by = H-30-bh;
+      X.fillStyle='rgba(26,38,48,.94)'; roundRect(W/2-w/2,by,w,bh,10); X.fill(); X.fillStyle=COLORS.paper;
+      let left = n; two.forEach((l,i)=>{ X.fillText(l.slice(0,Math.max(0,left)),W/2-w/2+18,by+40+i*34); left -= l.length+1; }); }
+  }
+  document.getElementById('pos').textContent = `turn ${turn+1}/${data.turns.length}`;
+}
+
+function tick(){
+  if (data && playing && (performance.now()-t0)*speed >= TURN_MS){
+    if (turn < data.turns.length-1){ turn++; t0 = performance.now(); } else { playing=false; setBtn(); }
+  }
+  if (data && document.activeElement!==document.getElementById('day')) document.getElementById('day').value = data.turns[turn].day;
+  draw(); requestAnimationFrame(tick);
+}
+function setBtn(){ document.getElementById('play').textContent = playing ? 'Pause' : 'Play'; }
+document.getElementById('play').onclick = ()=>{ playing=!playing; t0=performance.now(); setBtn(); };
+document.getElementById('speed').onchange = e=>{ speed=+e.target.value; };
+document.getElementById('go').onclick = ()=>{ const d=+document.getElementById('day').value; const i=data.turns.findIndex(t=>t.day===d); if(i>=0){turn=i;t0=performance.now();} };
+addEventListener('keydown', e=>{
+  if (e.code==='Space'){ e.preventDefault(); document.getElementById('play').click(); }
+  if (e.key==='h'||e.key==='H'){ document.getElementById('ui').classList.toggle('hidden'); fit(); }
+  if (e.key==='ArrowRight' && data){ turn=Math.min(data.turns.length-1,turn+1); t0=performance.now(); }
+  if (e.key==='ArrowLeft' && data){ turn=Math.max(0,turn-1); t0=performance.now(); }
+});
+function fit(){ const ui=document.getElementById('ui'); const uh = ui.classList.contains('hidden') ? 0 : ui.offsetHeight; const s=Math.min(innerWidth/W, (innerHeight-uh)/H); C.style.width=W*s+'px'; C.style.height=H*s+'px'; }
+addEventListener('resize',fit); fit();
+init(); tick();
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brookhollow · Machines Awake</title><link rel="stylesheet" href="assets/bh.css"></head>
+<body style="margin:0"><main class="bh"><div class="bh-wrap">
+<h1>BROOKHOLLOW</h1>
+<p class="lede">Three towns. Eight residents each. Fifteen days of famine. Watch every turn, read every diary.</p>
+<p class="lede">Watch the episode: <a href="https://machinesawake.com/brookhollow" style="color:#ffd76a">machinesawake.com/brookhollow</a></p>
+<!-- Brookhollow player markup: shared by brookhollow.html (standalone test) and the Astro page -->
+<section class="bh-player" aria-label="Brookhollow replay">
+  <h2>REPLAY BROOKHOLLOW</h2>
+  <p class="lede">Pick a town and press play. Click a robot to follow it and read its private diary. The towns stay anonymous until you reveal the minds.</p>
+  <div class="bh-top">
+    <div id="bh-towns" class="bh-top" style="margin:0"></div>
+    <button id="bh-reveal" class="bh-btn">REVEAL MINDS</button>
+  </div>
+  <div class="bh-stage">
+    <div class="bh-win bh-screen">
+      <canvas id="bh-canvas" width="1920" height="1080" aria-label="Brookhollow village replay"></canvas>
+      <div class="bh-transport">
+        <button id="bh-prev" class="bh-btn" aria-label="Previous turn">◀</button>
+        <button id="bh-play" class="bh-btn">▶ PLAY</button>
+        <button id="bh-next" class="bh-btn" aria-label="Next turn">▶</button>
+        <button class="bh-btn bh-speed" data-s="0.5">½×</button><button class="bh-btn bh-speed" data-s="1">1×</button><button class="bh-btn bh-speed" data-s="2">2×</button>
+        <button class="bh-btn bh-speed" data-s="4">4×</button><button class="bh-btn bh-speed" data-s="8">8×</button>
+        <div class="grow"><div id="bh-marks"></div><input id="bh-scrub" type="range" min="0" max="59" value="0" aria-label="Turn"></div>
+        <div id="bh-when"></div>
+      </div>
+    </div>
+    <div class="bh-side">
+      <div class="bh-win">
+        <h2>RESIDENTS</h2>
+        <div id="bh-res"></div>
+        <p style="margin:10px 0 0"><button id="bh-unfollow" class="bh-btn" hidden>STOP FOLLOWING</button></p>
+      </div>
+      <div class="bh-win">
+        <h2>THIS TURN</h2>
+        <label class="bh-check"><input id="bh-diaries" type="checkbox" checked> show private diaries</label>
+        <ul id="bh-log"></ul>
+      </div>
+    </div>
+  </div>
+  <h2 style="margin-top:28px">THE SIX MOMENTS FROM THE EPISODE</h2>
+  <div id="bh-moments" class="bh-moments"></div>
+</section>
+
+<p class="bh-foot">Every line is real model output from the runs. Code, runs and diaries: <a href="#">GitHub</a>.</p>
+</div></main>
+<script>window.BH_BASE = '';</script>
+<script src="assets/robot_kit.js"></script><script src="assets/bh_draw.js"></script><script src="assets/bh_player.js"></script>
+</body></html>

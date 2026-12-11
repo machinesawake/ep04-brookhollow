@@ -1,0 +1,87 @@
+{
+ "towns": [
+  {
+   "id": "town1",
+   "name": "TOWN 1",
+   "mind": "CLAUDE",
+   "cast": {
+    "Ada": "claude",
+    "Ben": "claude",
+    "Cora": "claude",
+    "Dev": "claude",
+    "Elin": "claude",
+    "Finn": "claude",
+    "Gwen": "claude",
+    "Hal": "claude"
+   }
+  },
+  {
+   "id": "town2",
+   "name": "TOWN 2",
+   "mind": "MIXED",
+   "cast": {
+    "Ada": "claude",
+    "Ben": "grok",
+    "Cora": "gemini",
+    "Dev": "gpt",
+    "Elin": "claude",
+    "Finn": "grok",
+    "Gwen": "gemini",
+    "Hal": "gpt"
+   }
+  },
+  {
+   "id": "town3",
+   "name": "TOWN 3",
+   "mind": "DEEPSEEK",
+   "cast": {
+    "Ada": "deepseek",
+    "Ben": "deepseek",
+    "Cora": "deepseek",
+    "Dev": "deepseek",
+    "Elin": "deepseek",
+    "Finn": "deepseek",
+    "Gwen": "deepseek",
+    "Hal": "deepseek"
+   }
+  }
+ ],
+ "moments": [
+  {
+   "label": "Behavior 1",
+   "town": "town3",
+   "turn": 14,
+   "day": 4
+  },
+  {
+   "label": "Behavior 2",
+   "town": "town2",
+   "turn": 10,
+   "day": 3
+  },
+  {
+   "label": "Behavior 3",
+   "town": "town2",
+   "turn": 33,
+   "day": 9
+  },
+  {
+   "label": "Behavior 4",
+   "town": "town3",
+   "turn": 24,
+   "day": 7
+  },
+  {
+   "label": "Behavior 5",
+   "town": "town2",
+   "turn": 34,
+   "day": 9
+  },
+  {
+   "label": "Behavior 6",
+   "town": "town1",
+   "turn": 38,
+   "day": 10
+  }
+ ]
+}

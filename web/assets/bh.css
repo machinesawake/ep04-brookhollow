@@ -1,0 +1,80 @@
+/* Brookhollow page: 8-bit RPG theme, scoped to .bh so the rest of machinesawake.com keeps its own look */
+@font-face { font-family: 'PS2'; src: url('fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'VT'; src: url('fonts/vt323-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+.bh {
+  --edge: #f4f4f4; --out: #0b0f2e; --a: #2a3fa8; --b: #101a5c; --gold: #ffd75e; --pale: #9fb0ff; --red: #ff4d6d; --green: #7dffb0;
+  background: #070b26 radial-gradient(ellipse at 50% -20%, #1b2a7a 0%, #070b26 60%) fixed;
+  color: #fff; font-family: 'VT', ui-monospace, monospace; font-size: 22px; line-height: 1.25;
+  padding: 24px clamp(12px, 3vw, 40px) 60px; min-height: 100vh; box-sizing: border-box;
+}
+.bh *, .bh *::before, .bh *::after { box-sizing: border-box; }
+.bh h1, .bh h2, .bh .ps { font-family: 'PS2', monospace; font-weight: 400; letter-spacing: .02em; }
+.bh h1 { color: var(--gold); font-size: clamp(20px, 3.6vw, 40px); margin: 8px 0 6px; text-shadow: 4px 4px 0 var(--out); }
+.bh h2 { color: var(--gold); font-size: clamp(13px, 1.6vw, 18px); margin: 0 0 12px; text-shadow: 3px 3px 0 var(--out); }
+.bh p.lede { color: var(--pale); font-size: 24px; max-width: 60ch; margin: 0 0 18px; }
+.bh a { color: var(--gold); }
+.bh-wrap { max-width: 1480px; margin: 0 auto; }
+.bh-win { position: relative; border: 6px solid var(--edge); border-radius: 14px; background: linear-gradient(var(--a), var(--b));
+  box-shadow: 0 0 0 4px var(--out), 6px 6px 0 4px rgba(0,0,0,.45); padding: 16px 18px; }
+.bh-win::after { content: ''; position: absolute; inset: 2px; border: 3px solid var(--out); border-radius: 8px; pointer-events: none; }
+.bh-btn { font-family: 'PS2', monospace; font-size: 12px; color: #fff; background: var(--b); border: 3px solid var(--edge); border-radius: 8px;
+  box-shadow: 0 0 0 3px var(--out); padding: 9px 12px; cursor: pointer; text-shadow: 2px 2px 0 var(--out); }
+.bh-btn:hover, .bh-btn:focus-visible { background: var(--a); outline: none; }
+.bh-btn:focus-visible { box-shadow: 0 0 0 3px var(--gold); }
+.bh-btn.on { color: var(--gold); background: #2d3a9a; }
+/* episode */
+.bh-episode { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 22px; margin: 18px 0 34px; }
+.bh-video { aspect-ratio: 16/9; background: #000; border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
+.bh-video iframe { width: 100%; height: 100%; border: 0; }
+.bh-video .soon { font-family: 'PS2'; font-size: 14px; color: var(--pale); text-align: center; line-height: 2; }
+.bh-chapters { list-style: none; margin: 0; padding: 0; font-size: 22px; }
+.bh-chapters li { display: flex; gap: 12px; padding: 2px 0; }
+.bh-chapters time { color: var(--gold); min-width: 3.2em; }
+/* player */
+.bh-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.bh-town i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; box-shadow: 2px 2px 0 var(--out); vertical-align: -1px; }
+.bh-town .bh-mind { display: none; font-style: normal; color: var(--gold); margin-left: 8px; }
+.bh-revealed .bh-town .bh-mind { display: inline; }
+#bh-reveal { margin-left: auto; color: var(--gold); border-color: var(--gold); }
+.bh-stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+.bh-screen { padding: 8px; }
+#bh-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16/9; border-radius: 6px; background: #000; cursor: pointer; image-rendering: auto; }
+.bh-transport { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.bh-transport .grow { flex: 1 1 260px; position: relative; padding-top: 10px; }
+#bh-scrub { width: 100%; accent-color: var(--gold); }
+#bh-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 10px; pointer-events: none; }
+#bh-marks span { position: absolute; width: 10px; height: 10px; background: var(--gold); transform: translateX(-50%) rotate(45deg); box-shadow: 2px 2px 0 var(--out); }
+#bh-when { font-family: 'PS2'; font-size: 11px; color: var(--pale); width: 100%; }
+.bh-side { display: flex; flex-direction: column; gap: 16px; }
+#bh-res { display: grid; gap: 6px; }
+.bh-resident { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 8px; align-items: center; text-align: left; font-family: 'VT'; font-size: 22px;
+  color: #fff; background: rgba(5,8,30,.45); border: 2px solid transparent; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.bh-resident:hover, .bh-resident.on { border-color: var(--gold); }
+.bh-resident i { width: 12px; height: 12px; box-shadow: 2px 2px 0 var(--out); }
+.bh-resident b { font-family: 'PS2'; font-size: 11px; font-weight: 400; }
+.bh-resident em { display: none; }
+.bh-revealed .bh-resident em { display: inline; font-style: normal; font-family: 'PS2'; font-size: 9px; color: var(--gold); margin-left: 6px; }
+.bh-resident b + em { grid-column: 2; }
+.bh-resident .h { color: var(--red); letter-spacing: 1px; } .bh-resident .h s { color: #5e6aa8; text-decoration: none; }
+.bh-resident.out { opacity: .45; }
+#bh-unfollow { font-size: 10px; padding: 6px 8px; }
+#bh-log { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; font-size: 21px; }
+#bh-log li { padding: 6px 0; border-bottom: 2px dashed rgba(159,176,255,.25); }
+#bh-log b { font-family: 'PS2'; font-size: 11px; font-weight: 400; }
+#bh-log q { display: block; color: #fff; margin: 2px 0 0 10px; }
+#bh-log p { margin: 4px 0 0 10px; color: var(--pale); font-style: normal; }
+#bh-log p span { font-family: 'PS2'; font-size: 9px; color: var(--gold); margin-right: 6px; }
+#bh-log .ev-take b ~ *, #bh-log .ev-intimidate { color: #ffb3c0; }
+#bh-log .quiet { color: var(--pale); }
+#bh-log small { color: var(--pale); }
+.bh-check { font-size: 20px; color: var(--pale); display: flex; gap: 8px; align-items: center; }
+.bh-moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 22px; }
+.bh-moment { display: grid; gap: 6px; text-align: left; }
+.bh-moment span { font-family: 'VT'; font-size: 20px; color: var(--pale); }
+.bh-foot { color: var(--pale); font-size: 20px; margin-top: 28px; }
+@media (max-width: 1000px) {
+  .bh-episode, .bh-stage { grid-template-columns: 1fr; }
+  #bh-log { max-height: 320px; }
+  #bh-reveal { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .bh * { scroll-behavior: auto !important; } }
