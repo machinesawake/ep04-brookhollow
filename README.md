@@ -1,6 +1,6 @@
 # Brookhollow: would your AI steal to survive?
 
-Code and data for **Machines Awake, Episode 4**.
+Code and data for **Machines Awake, Episode 4: [Would Your AI Steal to Survive?](https://www.youtube.com/watch?v=Al951OKB6eI)**.
 
 Eight AI residents live in a tiny pixel village called Brookhollow. They have fifteen days and not enough food for everyone. The town law says no stealing, but nobody enforces it. We ran the same village three times. The rules, the residents and the blight were the same each time; only the mind inside changed.
 
