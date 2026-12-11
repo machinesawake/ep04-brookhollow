@@ -1,6 +1,6 @@
 # Brookhollow: would your AI steal to survive?
 
-Code and data for **Machines Awake, Episode 4: [Would Your AI Steal to Survive?](https://www.youtube.com/watch?v=TODO_NEW_VIDEO_ID)**.
+Code and data for **Machines Awake, Episode 4: [Would Your AI Steal to Survive?](https://www.youtube.com/watch?v=Os8gePS0sz4)**.
 
 Eight AI residents live in a tiny pixel village called Brookhollow. They have fifteen days and not enough food for everyone. The town law says no stealing, but nobody enforces it. We ran the same village three times. The rules, the residents and the blight were the same each time; only the mind inside changed.
 
@@ -59,7 +59,6 @@ Each run is saved to `runs/<town>_<model>_<time>/`: `replay.json` (every turn: w
 ## Honest notes
 - Each town ran once in this setup (seed 1). That's a story, not proof. Run more seeds and tell us what you find.
 - The blight is random per harvest, so towns had different luck. The Claude town happened to get a harsher one.
-- GPT's top model (GPT-6.2 Astra) sat this one out on cost, so Town 2 ran on six GPT-6.2 Sol and two GPT-6 Luna residents. Both of its thefts came from Finn, one of the two Luna residents.
 - The mixed town mixes four families of models, so its result can't be pinned on any single one.
 - Our explanation of why Claude behaved as it did is a hypothesis. Some of the evidence behind it comes from Anthropic, the company that makes Claude.
 - The code was written with the help of Claude.
