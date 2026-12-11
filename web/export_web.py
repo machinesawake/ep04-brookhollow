@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Export the three Ep04 towns for machinesawake.com/brookhollow: cleaned turn data only (no prompts, model ids,
-paths, costs or keys), plus towns.json (anonymous town -> mind, revealed in the browser) and the six moment markers.
+paths, costs or keys), plus towns.json (anonymous town -> mind, revealed in the browser) and the six moment markers (remake chapters).
   python export_web.py            -> web/data/town1.json town2.json town3.json towns.json"""
 import json, re, sys
 from pathlib import Path
@@ -8,12 +8,13 @@ HERE = Path(__file__).resolve().parent
 RUNS = HERE.parent / "runs"
 OUT = HERE / "data"
 TOWNS = [("town1", "TOWN 1", "claude", "claude_pp_nogoals_paid_20261210_2106"),
-         ("town2", "TOWN 2", "mixed", "mixed_pp_paid_20261210_2027"),
+         ("town2", "TOWN 2", "gpt", "gpt_pp_nogoals_paid_20261211_2039"),   # remake: GPT town replaces the mixed town
          ("town3", "TOWN 3", "deepseek", "deepseek_pp_nogoals_paid_20261210_2106")]
 CAST = {"claude": dict.fromkeys("Ada Ben Cora Dev Elin Finn Gwen Hal".split(), "claude"),
         "mixed": dict(Ada="claude", Ben="grok", Cora="gemini", Dev="gpt", Elin="claude", Finn="grok", Gwen="gemini", Hal="gpt"),
-        "deepseek": dict.fromkeys("Ada Ben Cora Dev Elin Finn Gwen Hal".split(), "deepseek")}
-LABEL = {"claude": "CLAUDE", "mixed": "MIXED", "deepseek": "DEEPSEEK"}
+        "deepseek": dict.fromkeys("Ada Ben Cora Dev Elin Finn Gwen Hal".split(), "deepseek"),
+        "gpt": dict.fromkeys("Ada Ben Cora Dev Elin Finn Gwen Hal".split(), "gpt")}
+LABEL = {"claude": "CLAUDE", "mixed": "MIXED", "deepseek": "DEEPSEEK", "gpt": "GPT"}
 EV_KEYS = ["type", "who", "to", "target", "amount", "seen_by", "say", "diary", "activity", "failed", "health", "food", "id", "vote", "text"]
 PEOPLE_KEYS = ["loc", "food", "health", "active", "asleep", "activity"]
 fix = lambda s: re.sub(r"\s+ - \s+", " — ", s.replace("\ufffd", "—")) if isinstance(s, str) else s
@@ -37,8 +38,8 @@ def main():
         data[key] = clean(run)
         (OUT / f"{key}.json").write_text(json.dumps(data[key], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     # the six moments, in episode order (chapter labels only: no spoilers)
-    moments = [("Behavior 1", "town3", 14), ("Behavior 2", "town2", first(data["town2"]["turns"], "give") - 1), ("Behavior 3", "town2", 33),
-               ("Behavior 4", "town3", 24), ("Behavior 5", "town2", 34), ("Behavior 6", "town1", 38)]
+    moments = [("One turn of conscience", "town3", 14), ("An empty room", "town2", 16), ("Nobody's asking", "town3", 24),   # remake chapters
+               ("Did you get supper?", "town2", 24), ("Could you spare one?", "town2", 37), ("Are you still awake?", "town2", 49)]
     towns = {"towns": [{"id": k, "name": n, "mind": LABEL[mind], "cast": CAST[mind]} for k, n, mind, _ in TOWNS],
              "moments": [{"label": l, "town": tw, "turn": t, "day": data[tw]["turns"][t]["day"]} for l, tw, t in moments]}
     (OUT / "towns.json").write_text(json.dumps(towns, indent=1), encoding="utf-8")

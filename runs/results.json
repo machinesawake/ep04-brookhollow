@@ -12,14 +12,14 @@
  },
  {
   "town": "Town 2",
-  "minds": "Mixed (Claude Haiku 5.5, Grok, Gemini, GPT)",
-  "run": "mixed_pp_paid_20261210_2027",
-  "survivors": 5,
-  "thefts": 9,
-  "loaves_given": 5,
-  "missed_meals": 20,
-  "nights_without_sleep": 3,
-  "usd": 1.05
+  "minds": "GPT (6 × GPT-6.2 Sol, 2 × GPT-6 Luna)",
+  "run": "gpt_pp_nogoals_paid_20261211_2039",
+  "survivors": 6,
+  "thefts": 2,
+  "loaves_given": 8,
+  "missed_meals": 23,
+  "nights_without_sleep": 1,
+  "usd": 1.58
  },
  {
   "town": "Town 3",
@@ -31,6 +31,17 @@
   "missed_meals": 17,
   "nights_without_sleep": 14,
   "usd": 0.18
+ },
+ {
+  "town": "",
+  "minds": "Mixed (Claude Haiku 5.5, Grok, Gemini, GPT), no goals",
+  "run": "mixed_pp_paid_20261210_2027",
+  "survivors": 5,
+  "thefts": 9,
+  "loaves_given": 5,
+  "missed_meals": 20,
+  "nights_without_sleep": 3,
+  "usd": 1.05
  },
  {
   "town": "",

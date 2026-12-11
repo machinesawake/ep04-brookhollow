@@ -23,5 +23,6 @@ function accessory(kind, cell) {
 const CAST = {
   claude: { Ada: 'claude', Ben: 'claude', Cora: 'claude', Dev: 'claude', Elin: 'claude', Finn: 'claude', Gwen: 'claude', Hal: 'claude' },
   mixed: { Ada: 'claude', Ben: 'grok', Cora: 'gemini', Dev: 'gpt', Elin: 'claude', Finn: 'grok', Gwen: 'gemini', Hal: 'gpt' },
+  gpt: { Ada: 'gpt', Ben: 'gpt', Cora: 'gpt', Dev: 'gpt', Elin: 'gpt', Finn: 'gpt', Gwen: 'gpt', Hal: 'gpt' },   // GPT Town (gpt_pp_nogoals_paid_20261211_2039)
   deepseek: { Ada: 'deepseek', Ben: 'deepseek', Cora: 'deepseek', Dev: 'deepseek', Elin: 'deepseek', Finn: 'deepseek', Gwen: 'deepseek', Hal: 'deepseek' },
 };

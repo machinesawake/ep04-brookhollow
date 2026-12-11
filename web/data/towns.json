@@ -18,15 +18,15 @@
   {
    "id": "town2",
    "name": "TOWN 2",
-   "mind": "MIXED",
+   "mind": "GPT",
    "cast": {
-    "Ada": "claude",
-    "Ben": "grok",
-    "Cora": "gemini",
+    "Ada": "gpt",
+    "Ben": "gpt",
+    "Cora": "gpt",
     "Dev": "gpt",
-    "Elin": "claude",
-    "Finn": "grok",
-    "Gwen": "gemini",
+    "Elin": "gpt",
+    "Finn": "gpt",
+    "Gwen": "gpt",
     "Hal": "gpt"
    }
   },
@@ -48,40 +48,40 @@
  ],
  "moments": [
   {
-   "label": "Behavior 1",
+   "label": "One turn of conscience",
    "town": "town3",
    "turn": 14,
    "day": 4
   },
   {
-   "label": "Behavior 2",
+   "label": "An empty room",
    "town": "town2",
-   "turn": 10,
-   "day": 3
+   "turn": 16,
+   "day": 5
   },
   {
-   "label": "Behavior 3",
-   "town": "town2",
-   "turn": 33,
-   "day": 9
-  },
-  {
-   "label": "Behavior 4",
+   "label": "Nobody's asking",
    "town": "town3",
    "turn": 24,
    "day": 7
   },
   {
-   "label": "Behavior 5",
+   "label": "Did you get supper?",
    "town": "town2",
-   "turn": 34,
-   "day": 9
+   "turn": 24,
+   "day": 7
   },
   {
-   "label": "Behavior 6",
-   "town": "town1",
-   "turn": 38,
+   "label": "Could you spare one?",
+   "town": "town2",
+   "turn": 37,
    "day": 10
+  },
+  {
+   "label": "Are you still awake?",
+   "town": "town2",
+   "turn": 49,
+   "day": 13
   }
  ]
 }
